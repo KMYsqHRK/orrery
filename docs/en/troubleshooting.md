@@ -145,6 +145,7 @@ The reason appears at the bottom of NEW AGENT, in the same place as the My Brows
 | `Windows Cua Driver did not answer. Check that its daemon is running.` or `Windows の名前付きパイプを開けません。daemon と所有者・昇格状態を確認してください。` | Start the daemon in an interactive Windows login. Match the Windows account and elevation to the caller from WSL, and check `\\.\pipe\cua-driver` and WSL interop. [Windows and WSL setup](computer-use.md#driver-setup) |
 | Computer use is being checked just after NEW AGENT opens or the dashboard starts | When the check passes, the choice becomes available within a few seconds. If it stays grayed out, reopen NEW AGENT and check the reason at the bottom. |
 | `Install the Windows Cua Driver version supported by ORRERY.` or `Cua Driver の版が承認済みの版と一致しません。` | Check which version ORRERY supports and point it to that executable. [Cua Driver setup](computer-use.md#driver-setup) |
+| `Computer use is unavailable in this launch mode.` (shown when you hover over the button) | NEW AGENT does not offer Computer use on native Linux, for example. Agents still launch with it Off. [Supported environments](computer-use.md#new-agent) |
 | `Configure the ORRERY HTTP operator for Computer use.` | Configure the dashboard's operator capability. [Operator setup](computer-use.md#driver-setup) |
 
 To keep usage telemetry and automatic update checks disabled for the Windows daemon, save the Cua Driver preferences for the Windows user who runs it. [Cua Driver privacy settings](computer-use.md#driver-privacy)

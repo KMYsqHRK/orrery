@@ -287,6 +287,18 @@ html[data-color-theme="light"] .spawn-brand.mono {filter:invert(.82) sepia(.2)}
 .agent-pick[aria-selected="true"] :is(img,.cp-fallback) {border-color:var(--amber);scale:1.12}
 .agent-pick .cp-lab {font:12px var(--serif);max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .nc-adj {display:flex;align-items:center;gap:6px;min-width:0}
+.dir-shortcuts {display:grid;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--hair)}
+.dir-shortcuts[hidden] {display:none}
+#spawnForm .dir-shortcut {
+  display:flex;align-items:center;gap:10px;min-width:0;min-height:30px;padding:4px 12px;border:0;border-radius:9px;
+  background:none;color:var(--ink-dim);font-family:var(--mono);text-align:left;cursor:pointer;
+}
+#spawnForm .dir-shortcut:hover {background:var(--spawn-control-surface);color:var(--ink)}
+#spawnForm .dir-shortcut:focus-visible {outline:2px solid var(--amber);outline-offset:-2px}
+.dir-shortcut .spawn-icon {flex:none;width:14px;height:14px}
+.dir-shortcut > span {flex:none;max-width:60%;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dir-shortcut > small {min-width:0;font-size:11px;color:var(--ink-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dir-shortcut[data-current="true"]::after {content:"";width:6px;height:6px;margin-left:auto;flex:none;border-radius:50%;background:var(--amber)}
 .dir-search-results {margin-top:8px;max-height:min(34dvh,245px)}
 .dir-crumbs,#spawnForm .dir-search-result {font-family:var(--mono)}
 .dir-search-result .spawn-icon {width:14px;height:14px}

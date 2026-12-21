@@ -56,6 +56,9 @@ CLAUDE_NAMED_BORDER = re.compile(r'^[─━]{8,}[ \t]+\S(?:.*\S)?[ \t]+[─━]+
 CLAUDE_SCROLLED_BORDER = re.compile(
     r'^[─━]{2,}[ \t]+[↑↓][ \t]+\d+[ \t]+more(?:[ \t]+[─━]+(?:[ \t]+\S(?:.*\S)?[ \t]+[─━]+)?)?$')
 SGR = re.compile(r'\x1b\[[0-9;:]*m')
+# tmux 3.2 repeats the default colors after a full reset. They change nothing,
+# but would hide the end of a dim hint from the style patterns below.
+REDUNDANT_RESET = re.compile(r'(\x1b\[0(?:;[1-9])*m)(?:\x1b\[[34]9m)+')
 OSC8 = re.compile(r'\x1b\]8;[^;\x1b\x07]*;[^\x1b\x07]*(?:\x1b\\|\x07)')
 DIM = re.compile(r'\x1b\[(?:[0-9]+;)*2(?:;[0-9]+)*m')
 CLAUDE_QUEUE_HINT = 'Press up to edit queued messages'
@@ -72,11 +75,14 @@ CLAUDE_UPDATE_NOTICE = re.compile(r' *✔ Update installed · (?:/restart to app
 # tmux may reset the previous row's background before painting the glyph.
 CLAUDE_TIMED_STYLE = re.compile(r'^\x1b\[38;5;174m(?:\x1b\[49m)?[*·]\x1b\[39m ')
 CLAUDE_SPINNER_TIP = re.compile(r'^\s+[⎿└]\s+Tip:\s+\S')
-CLAUDE_SUGGESTION = re.compile(r'^[  ]*\x1b\[(?:[0-9]+;)*2(?:;[0-9]+)*m[^\x1b]+(?:\x1b\[(?:0|22)?m[  ]*)?$')
+# Claude draws its own hints dim in dark themes, gray in light ones (240) and
+# bright black in light-ansi (90). Typed text keeps the default color.
+CLAUDE_SUGGESTION = re.compile(r'^[  ]*\x1b\[(?:(?:[0-9]+;)*2(?:;[0-9]+)*|38;5;240|90)m[^\x1b]+'
+                               r'(?:\x1b\[(?:0|22|39)?m[  ]*)?$')
 CLAUDE_CURSOR_HINT = re.compile(
     r'[ \u00a0]*\x1b\[7m[^\s\x1b]\x1b\[0;2m[^\x1b]+'
     r'(?:\x1b\[0m +\x1b\[2m[^\x1b]+)*(?:\x1b\[0m)?[ \t]*')
-CLAUDE_ARGUMENT_HINT = re.compile(r'\x1b\[(?:38;5;246|(?:0;)?2)m[^\x1b]+'
+CLAUDE_ARGUMENT_HINT = re.compile(r'\x1b\[(?:38;5;24[06]|90|(?:0;)?2)m[^\x1b]+'
                                   r'(?:\x1b\[(?:0|22|39)?m)?[ \t]*$')
 COLLAPSED = re.compile(r'\[Pasted text #\d+(?: \+(\d+) lines?)?\]')
 HERMES_PASTE = re.compile(r'\[Pastedtext#(\d+):(\d+)lines→/.+/pastes/paste_\1_\d{6}\.txt\]')
@@ -1123,6 +1129,7 @@ def frame(metadata, lines, pane, *, steer=False):
         return None
     preparing = len(fields) == 10 and fields.pop() == '1'
     pane_width = int(state.split(':')[8]) if steer else 0
+    lines = [REDUNDANT_RESET.sub(r'\1', line) for line in lines]
     view = _frame(fields, lines, pane, steer=steer, pane_width=pane_width,
                   agy_completion=bool(state and state.startswith(':')))
     if view is None or not (preparing or state is not None):

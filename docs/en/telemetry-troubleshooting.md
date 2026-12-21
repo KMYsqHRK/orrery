@@ -580,6 +580,8 @@ For Claude Code, Codex, Hermes, and Antigravity, Exit checks the pane's output t
 Exit needs tmux 3.8 or later for Claude Code, Codex, Hermes, and Antigravity. Update tmux and restart its server, or close the agent from its terminal.
 ```
 
+Claude Code waiting for input can still exit on an older tmux: instead of typing `/exit`, Exit ends that Claude process directly, and the conversation is kept. It does not do this while Claude is working or while the input holds a draft.
+
 To check: `tmux -V` prints the installed tmux version, and `tmux display-message -p '#{version}'` prints the running server's version. After an update, the second one stays old until the server restarts.
 
 To fix: update tmux to 3.8 or later (`brew upgrade tmux` on macOS), then restart the tmux server. Agents run on the default tmux server, so stopping it stops every agent. Finish the work first, then run `tmux kill-server` from a terminal outside the agents. To close one agent right away, type `/exit` in its terminal.

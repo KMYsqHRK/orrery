@@ -500,6 +500,13 @@
     min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   }
   .roster-role[hidden]{display:none}
+  .roster-repo{
+    display:flex;align-items:center;gap:4px;min-width:0;
+    color:var(--ink-dim);font:calc(var(--left-text-size,13px) * 10 / 13)/1.3 var(--mono);
+  }
+  .roster-repo svg{flex:none;width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .roster-repo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .roster-repo[hidden]{display:none}
   .roster-stall{font:calc(var(--left-text-size,13px) * 9.5 / 13)/1.3 var(--mono);
     color:var(--amber);letter-spacing:.08em}
   .roster-stall[hidden]{display:none}
@@ -551,6 +558,24 @@
   .agent:hover .roster-edit-toggle,.roster-edit-toggle:focus-visible{opacity:1}
   .roster-edit-toggle:focus-visible{outline:1px solid var(--amber);outline-offset:2px}
   .roster.select-mode .roster-edit-toggle{display:none}
+  /* Exit one agent from its own row. The keys to its right never move, so the
+     armed label grows leftward and stays under the pointer. */
+  .roster-exit{align-self:center;flex:none;margin-inline-start:auto;min-width:18px;height:18px;display:grid;place-items:center;padding:0;
+    border:0;border-radius:4px;background:transparent;color:var(--ink-dim);opacity:0;cursor:pointer;font:10px/1 var(--rail-sans);white-space:nowrap}
+  .roster-exit[hidden]{display:none}
+  .roster-exit svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+  .roster-exit:not([hidden]) + .roster-edit-toggle{margin-inline-start:0}
+  .agent:hover .roster-exit,.roster-exit:focus-visible,.roster-exit.arm{opacity:1}
+  .roster-exit:hover{background:rgb(var(--theme-ink-rgb) / .06);color:var(--ink)}
+  .roster-exit:focus-visible{outline:1px solid var(--amber);outline-offset:2px}
+  .roster-exit.arm{padding:0 6px;background:var(--amber);color:#1b1308;font-weight:600}
+  .roster-exit.arm svg,.roster-exit:not(.arm) span{display:none}
+  .roster.select-mode .roster-exit{display:none}
+  /* The copy key floats over the row, so it steps aside for the exit key, and a
+     long name ends before it. The armed label is wider and takes its place. */
+  .crow1:has(.roster-exit:not([hidden])) .name-copy{right:58px}
+  .crow1:has(.roster-exit.arm) .name-copy{display:none}
+  .agent:hover .crow1:has(.roster-exit:not([hidden])) > :is(.cname:has(+ .roster-fold[hidden]),.roster-fold:not([hidden])){margin-inline-end:18px}
   .roster-edit{flex:none;min-width:0;margin-top:-5px;padding:10px;border:1px solid var(--hair);border-radius:7px;
     background:var(--panel-2);color:var(--ink);font-family:var(--mono)}
   .roster-edit label{display:flex;flex-direction:column;gap:5px;margin-bottom:9px;color:var(--ink-dim);font-size:10px}
@@ -568,7 +593,7 @@
   .roster-edit :disabled{opacity:.6;cursor:wait}
   .roster-edit-status{color:var(--ink-dim);font-size:10px;line-height:1.5;overflow-wrap:anywhere}
   .roster-edit-status:not(:empty){margin-top:8px}
-  @media(hover:none){.roster-edit-toggle{opacity:1}}
+  @media(hover:none){.roster-edit-toggle,.roster-exit{opacity:1}}
   .bulk-check{
     position:absolute;right:10px;top:9px;width:17px;height:17px;border:1px solid var(--hair);
     border-radius:4px;background:rgba(11,13,17,.72);opacity:0;pointer-events:none;
@@ -2732,6 +2757,7 @@
     </section>
     <section class="spawn-sheet" id="spawnDirSheet" aria-label="Folder" hidden>
       <div class="spawn-sheet-in">
+        <div class="dir-shortcuts" id="spawnDirShortcuts" role="group" aria-label="Recent and agent folders" hidden></div>
         <div class="dir-crumbs" id="dirCrumbs" aria-label="Current directory"></div>
         <label class="spawn-search">
           <svg class="spawn-icon" aria-hidden="true"><use href="#spawn-icon-search"/></svg>
@@ -8979,6 +9005,52 @@ function observeNetworkExits(view,fetchInFrame){
     }
   };
 }
+/* One row's Exit: the first press arms it, the second within 3 s sends it. */
+let rowExitArmed=null,rowExitArmTimer=null;
+function canExitFromRow(agent){
+  return isBulkSelectableAgent(agent)&&isBulkExitEligibleAgent(agent)&&!pendingAgentAction(agent.name);
+}
+function paintRowExit(el,agent){
+  const button=el.querySelector('.roster-exit');
+  if(!button)return;
+  const armed=rowExitArmed===agent.name,label=(armed?'Confirm exit of ':'Exit ')+OrreryDemo.mask(agent.name);
+  setHidden(button,!canExitFromRow(agent));
+  button.classList.toggle('arm',armed);
+  setAttr(button,'aria-label',label);
+  setTitle(button,armed?'Press again to exit':label);
+}
+function repaintRowExit(name){
+  const el=tiles.get(name),agent=currentAgentNamed(name);
+  if(el&&agent)paintRowExit(el,agent);
+}
+function disarmRowExit(){
+  clearTimeout(rowExitArmTimer);rowExitArmTimer=null;
+  const name=rowExitArmed;rowExitArmed=null;
+  if(name)repaintRowExit(name);
+}
+function handleRowExit(name,event){
+  event.preventDefault();event.stopPropagation();
+  if(bulkActionBusy||permissionChangeBusy||!canExitFromRow(currentAgentNamed(name))){disarmRowExit();return;}
+  if(rowExitArmed!==name){
+    disarmRowExit();rowExitArmed=name;repaintRowExit(name);
+    rowExitArmTimer=setTimeout(disarmRowExit,BULK_ACTION_ARM_MS);
+    return;
+  }
+  disarmRowExit();
+  void exitAgentFromRow(name);
+}
+async function exitAgentFromRow(name){
+  const action=beginAgentExit(name);
+  if(!action)return;
+  let release;
+  try{
+    release=await beginBackendOperation('exit');
+    await postBulkAgentAction('exit',sessionExitBody(name,action.original),{Prefer:'respond-async'});
+    waitForAgentToLeaveRoster(name,action);
+  }catch(error){
+    exitError(name,action,String(error?.message||error));
+  }finally{release?.();}
+}
 function postPeerSession(machine,body){
   return fetch('/telemetry/peer-relay/'+encodeURIComponent(machine)+'/view/terminal/session',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',
@@ -10532,8 +10604,9 @@ function tileFor(a){
         <div class="face"><span class="ini"></span><img alt="" referrerpolicy="no-referrer"></div><span class="provider-badge" hidden><img class="provider-logo" alt=""></span></div>
       <span class="pill eng" hidden></span>
       <div class="cbody">
-        <div class="crow1"><span class="cname"></span><button class="oc-btn oc-btn--quiet oc-btn--s roster-fold" type="button" aria-label="Expand agent" title="Expand agent" hidden>${window.OrreryIcons?.markup('chevron-right')||''}<span class="roster-fold-count" aria-hidden="true"></span></button><button class="oc-btn oc-btn--quiet oc-btn--s name-copy" type="button" aria-label="Copy name" title="Copy name">${window.OrreryIcons?.markup('copy')||''}</button><button class="oc-btn oc-btn--quiet oc-btn--s pin-toggle" type="button" aria-pressed="false" aria-label="Pin agent" title="Pin agent">${window.OrreryIcons?.markup('pin')||''}</button></div>
+        <div class="crow1"><span class="cname"></span><button class="oc-btn oc-btn--quiet oc-btn--s roster-fold" type="button" aria-label="Expand agent" title="Expand agent" hidden>${window.OrreryIcons?.markup('chevron-right')||''}<span class="roster-fold-count" aria-hidden="true"></span></button><button class="oc-btn oc-btn--quiet oc-btn--s name-copy" type="button" aria-label="Copy name" title="Copy name">${window.OrreryIcons?.markup('copy')||''}</button><button class="roster-exit" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg><span>Exit?</span></button><button class="oc-btn oc-btn--quiet oc-btn--s pin-toggle" type="button" aria-pressed="false" aria-label="Pin agent" title="Pin agent">${window.OrreryIcons?.markup('pin')||''}</button></div>
         <span class="roster-role" hidden></span>
+        <span class="roster-repo" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span data-demo-path></span></span>
         <span class="roster-stall" hidden>STALLED</span>
         <span class="roster-runtime" hidden><span class="roster-model" hidden></span>
           <span class="roster-context" role="meter" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" hidden>
@@ -10546,6 +10619,14 @@ function tileFor(a){
     el.onclick=event=>handleRosterTileClick(a.name,event);
     el.dataset.agent=a.name;
     el.querySelector('.pin-toggle').onclick=event=>handlePinToggle(a.name,event);
+    const exitButton=el.querySelector('.roster-exit');
+    exitButton.onclick=event=>handleRowExit(a.name,event);
+    exitButton.onblur=()=>{if(rowExitArmed===a.name)disarmRowExit();};
+    exitButton.onpointerdown=event=>event.stopPropagation();
+    exitButton.onkeydown=event=>{
+      event.stopPropagation();
+      if(event.key==='Escape'){event.preventDefault();disarmRowExit();}
+    };
     el.querySelector('.roster-fold').onclick=event=>{
       event.stopPropagation();
       if(foldedAgents.has(a.name))foldedAgents.delete(a.name);
@@ -10592,10 +10673,27 @@ function paintTile(el,a){
   setHidden(role,!value);
   setText(role,value);
   setTitle(role,value);
+  paintRosterRepo(el,a);
   paintDecode(el,a);
   paintRosterRuntime(el,a,action==='Restarting'?`${action}…`:starting);
   paintPinnedTileState(el,a.name);
+  paintRowExit(el,a);
   paintBulkTileState(el,a);
+}
+/* The working folder's own name tells which repository an agent is in
+   (orrery, orrery-telemetry, …); the full path is in the tooltip. */
+function rosterRepoName(cwd){
+  const path=typeof cwd==='string'?cwd.trim().replace(/[\\/]+$/,''):'';
+  if(!path)return '';
+  const parts=path.split(/[\\/]/);
+  return parts[parts.length-1]||path;
+}
+function paintRosterRepo(el,a){
+  const repo=el.querySelector('.roster-repo'),label=repo.querySelector('span');
+  const name=rosterRepoName(a.cwd);
+  setHidden(repo,!name);
+  setText(label,name);
+  setTitle(repo,name?`Working folder: ${a.cwd.trim()}`:'');
 }
 /* ── per-agent effort: one value, two cards ───────────────────────────
    The left card and the detail card mount the same control. A drag updates
@@ -13832,6 +13930,10 @@ const spawnDirUse=document.getElementById('spawnDirUse');
 const spawnDirSearch=document.getElementById('spawnDirSearch');
 const spawnDirResults=document.getElementById('spawnDirResults');
 const spawnDirSearchStatus=document.getElementById('spawnDirSearchStatus');
+const spawnDirShortcuts=document.getElementById('spawnDirShortcuts');
+const SPAWN_DIR_RECENT_KEY='orrery.spawn-dir-recent.v1';
+const SPAWN_DIR_SHORTCUTS=6;
+let spawnDirListStatus='';
 let spawnDirPath='',spawnDirHome='',spawnDirBrowsePath='',spawnDirBrowseEpoch=0,spawnDirDefaultEpoch=0;
 let spawnDirChildren=[],spawnDirSearchEpoch=0,spawnDirSearchTimer,spawnDirActive=-1;
 const spawnDirResultPaths=new WeakMap();
@@ -13842,6 +13944,37 @@ function renderSpawnDirPath(){
   label.textContent=demo?'Workspace':path&&path===spawnDirHome?'~':path.split('/').at(-1)||path||'Folder';
   spawnDirButton.title=demo?'Workspace':spawnDirPath||'Folder';
   spawnDirButton.setAttribute('aria-label',demo?'Workspace':spawnDirPath?'Folder: '+spawnDirPath:'Folder');
+}
+/* Folders worth one click: picked before, in use by a listed agent, or preset. */
+function spawnDirShortcutPaths(){
+  const presets=(spawnCatalog?.dirs||[]).filter(dir=>dir.exists!==false).map(dir=>dir.path);
+  const paths=[...SpawnPicker.recent(spawnViewerStorage,SPAWN_DIR_RECENT_KEY),
+    ...liveRosterAgents.map(agent=>agent.cwd),...presets]
+    .filter(path=>typeof path==='string'&&/^[/~]/.test(path))
+    .map(path=>spawnDirHome&&/^~(\/|$)/.test(path)?spawnDirHome+path.slice(1):path)
+    .map(path=>path.replace(/(.)\/+$/,'$1'));
+  return [...new Set(paths)].slice(0,SPAWN_DIR_SHORTCUTS);
+}
+function renderSpawnDirShortcuts(){
+  const demo=Boolean(globalThis.OrreryDemo?.on&&globalThis.OrreryDemo?.storedLocations?.());
+  const mask=text=>globalThis.OrreryDemo?.mask?globalThis.OrreryDemo.mask(text):text;
+  spawnDirShortcuts.replaceChildren(...spawnDirShortcutPaths().map((path,index)=>{
+    const button=document.createElement('button');button.type='button';button.className='dir-shortcut';
+    const home=spawnDirHome&&(path===spawnDirHome||path.startsWith(spawnDirHome+'/'));
+    const parts=(home?'~'+path.slice(spawnDirHome.length):path).split('/');
+    const name=document.createElement('span');name.textContent=demo?'Folder '+(index+1):mask(parts.at(-1)||'/');
+    button.append(spawnIcon('folder'),name);
+    // Two checkouts can share a name, so the parent stays visible beside it.
+    const parent=parts.slice(0,-1).join('/');
+    if(parent&&!demo){
+      const where=document.createElement('small');where.textContent=mask(parent);button.append(where);
+    }
+    button.title=demo?name.textContent:mask(path);
+    button.dataset.current=String(path===spawnDirPath);
+    button.addEventListener('click',()=>browseDir(path,true));
+    return button;
+  }));
+  spawnDirShortcuts.hidden=!spawnDirShortcuts.children.length;
 }
 function openSpawnDirPicker(){
   if(spawnOpenSheet===spawnDirSheet){dismissSpawnSheet(true);return;}
@@ -13854,6 +13987,7 @@ function openSpawnDirPicker(){
   dirCrumbs.hidden=false;spawnDirSearch.hidden=false;spawnDirUse.hidden=false;
   spawnDirSearch.value='';spawnDirBrowsePath='';spawnDirChildren=[];
   dirCrumbs.replaceChildren();spawnDirUse.disabled=true;
+  spawnDirListStatus='';renderSpawnDirShortcuts();
   updateSpawnDirSearch();
   toggleSpawnSheet(spawnDirSheet,spawnDirButton,spawnDirSearch);
   browseDir(spawnDirPath||'~');
@@ -13862,7 +13996,7 @@ function chooseSpawnDir(path){
   if(typeof spawnRemoteMode==='function'&&spawnRemoteMode()){
     const index=spawnRemoteCatalog?.directories?.findIndex(dir=>dir.path===path)??-1;
     if(index>=0)spawnRemoteDir=index;
-  }
+  }else SpawnPicker.remember(spawnViewerStorage,SPAWN_DIR_RECENT_KEY,path);
   spawnDirPath=path;renderSpawnDirPath();dismissSpawnSheet(true);
   spawnProblem='';updateSpawnAvailability();
   saveSpawnDraft();
@@ -13883,7 +14017,7 @@ function activeSpawnDirResult(index,scroll=false){
 }
 function renderSpawnDirResults(entries,status='',activePath,select=false){
   spawnDirResults.replaceChildren();
-  entries.forEach(({path,label},index)=>{
+  entries.forEach(({path,label,up},index)=>{
     const row=document.createElement('button');row.type='button';row.tabIndex=-1;
     const demo=Boolean(globalThis.OrreryDemo?.on&&globalThis.OrreryDemo?.storedLocations?.());
     const mask=text=>globalThis.OrreryDemo?.mask?globalThis.OrreryDemo.mask(text):text;
@@ -13891,7 +14025,8 @@ function renderSpawnDirResults(entries,status='',activePath,select=false){
     spawnDirResultPaths.set(row,path);
     row.setAttribute('role','option');row.dataset.current=String(path===spawnDirPath);
     row.append(spawnIcon('folder'));
-    const name=document.createElement('span');name.textContent=demo?row.title:mask(label);row.append(name);
+    const name=document.createElement('span');name.textContent=up?label:demo?row.title:mask(label);row.append(name);
+    if(up){row.title='Parent folder';row.setAttribute('aria-label','Parent folder');}
     row.addEventListener('mousedown',event=>event.preventDefault());
     row.addEventListener('click',()=>browseDir(path,select));
     spawnDirResults.append(row);
@@ -13899,7 +14034,9 @@ function renderSpawnDirResults(entries,status='',activePath,select=false){
   spawnDirResults.hidden=!spawnDirResults.children.length;
   spawnDirSearch.setAttribute('aria-expanded',String(!spawnDirResults.hidden));
   const activeIndex=entries.findIndex(entry=>entry.path===activePath);
-  activeSpawnDirResult(spawnDirResults.hidden?-1:Math.max(activeIndex,0));
+  // Enter opens the first child; the parent row is first but only a fallback.
+  const firstIndex=Math.max(entries.findIndex(entry=>!entry.up),0);
+  activeSpawnDirResult(spawnDirResults.hidden?-1:activeIndex<0?firstIndex:activeIndex);
   spawnDirSearchStatus.textContent=status;
   if(spawnOpenSheet===spawnDirSheet)positionSpawnSheet(spawnDirSheet,spawnDirButton);
 }
@@ -13908,7 +14045,7 @@ function updateSpawnDirSearch(){
   clearTimeout(spawnDirSearchTimer);
   const query=spawnDirSearch.value.trim(),under=spawnDirBrowsePath;
   spawnDirUse.hidden=Boolean(query);
-  if(!query){renderSpawnDirResults(spawnDirChildren);return;}
+  if(!query){renderSpawnDirResults(spawnDirChildren,spawnDirListStatus);return;}
   const activePath=spawnDirResultPaths.get(spawnDirResults.children[spawnDirActive]);
   renderSpawnDirResults([]);
   if(!under)return;
@@ -14234,7 +14371,7 @@ function remoteSpawnEgoNotice(){
 }
 function renderRemoteSpawnDirs(){
   const dirs=spawnRemoteCatalog?.directories||[];
-  dirCrumbs.replaceChildren();dirCrumbs.hidden=true;
+  dirCrumbs.replaceChildren();dirCrumbs.hidden=true;spawnDirShortcuts.hidden=true;
   spawnDirSearch.hidden=true;spawnDirUse.hidden=true;
   spawnDirResults.replaceChildren(...dirs.map(item=>{
     const button=document.createElement('button');button.type='button';
@@ -14882,8 +15019,9 @@ function spawnUsesManagedScreen(){
 }
 function spawnComputerReason(){
   if(spawnToolsRemote())return spawnChoiceRoute()?.computer_use_reason||'';
-  return spawnUsesManagedScreen()&&spawnCatalog.computer_use!==true?
-    spawnCatalog.computer_use_reason||'Unavailable.':'';
+  // Native Linux answers false without a transport; older catalogs omit the field.
+  const unavailable=spawnUsesManagedScreen()?spawnCatalog.computer_use!==true:spawnCatalog?.computer_use===false;
+  return unavailable?spawnCatalog.computer_use_reason||'Unavailable.':'';
 }
 function spawnComputerModes(){
   if(spawnToolsRemote()){
@@ -15117,7 +15255,7 @@ function renderSpawnTools(){
   if(changed){
     if(spawnComputerMenu.matches(':popover-open'))spawnComputerMenu.hidePopover();
     if(spawnBrowserMenu.matches(':popover-open'))spawnBrowserMenu.hidePopover();
-    const computerOn=Boolean(route)&&harness!=='dsh'&&!antigravity&&!managedScreen&&!relayed;
+    const computerOn=Boolean(route)&&harness!=='dsh'&&!antigravity&&!managedScreen&&!relayed&&!spawnComputerReason();
     spawnComputerMode=computerOn?'control':'off';
     spawnComputerChosen=false;
     spawnBrowserChosen=false;
@@ -15338,7 +15476,8 @@ function updateSpawnAvailability(){
   const browserReason=personalBrowserReason(personal);
   const browserNotice=spawnTools.hidden?'':browserReason?(browserName+' · '+browserReason):
     SpawnPicker.harnessKey(selHarness)==='codex'&&spawnBrowserUse.getAttribute('aria-checked')==='true'?CODEX_BROWSER_REQUIREMENT:'';
-  const computerReason=!spawnTools.hidden&&!spawnComputerUse.hidden&&spawnComputerReason();
+  // Only the Windows driver has something to fix here; elsewhere the button's tooltip says why.
+  const computerReason=!spawnTools.hidden&&!spawnComputerUse.hidden&&spawnUsesManagedScreen()&&spawnComputerReason();
   const computerNotice=computerReason?'Computer use: '+computerReason:'';
   const egoCatalog=spawnEgoCatalog();
   const ego=!spawnTools.hidden&&spawnBrowserMode==='ego';
@@ -15580,7 +15719,11 @@ async function browseDir(path,confirm=false,initial=false){
   if(!selecting){spawnDirPath=payload.path;renderSpawnDirPath();updateSpawnAvailability();return;}
   const query=spawnDirBrowsePath? '':spawnDirSearch.value;
   spawnDirBrowsePath=payload.path;
-  spawnDirChildren=(payload.dirs||[]).map(dir=>({path:dir.path,label:dir.name}));
+  const folders=(payload.dirs||[]).map(dir=>({path:dir.path,label:dir.name}));
+  // An empty folder still lists its parent, so the list never dead-ends.
+  spawnDirChildren=payload.parent?[{path:payload.parent,label:'..',up:true},...folders]:folders;
+  spawnDirListStatus=!folders.length?'No subfolders here.':payload.truncated?'Showing the first 200. Type a name to find others.':'';
+  renderSpawnDirShortcuts();
   renderSpawnDirCrumbs(payload.path);
   spawnDirUse.disabled=false;
   spawnDirSearch.value=query;

@@ -589,6 +589,8 @@ Claude Code・Codex・Hermes・Antigravity の Exit は、`/exit` を送る前�
 Exit needs tmux 3.8 or later for Claude Code, Codex, Hermes, and Antigravity. Update tmux and restart its server, or close the agent from its terminal.
 ```
 
+入力を待っている Claude Code は、古い tmux でも Exit できます。`/exit` を打ち込む代わりに、その Claude のプロセスを直接終了させるためです。会話の記録は残ります。作業中のときと、入力欄に下書きがあるときは終了させません。
+
 確かめ方: `tmux -V` は入っている tmux の版、`tmux display-message -p '#{version}'` は動いている server の版を出します。tmux を更新しても、server を起動し直すまでは後者が古い版のままです。
 
 直し方: tmux を 3.8 以上に更新し（macOS は `brew upgrade tmux`）、tmux server を起動し直します。agent は既定の tmux server で動くので、server を止めると全 agent が止まります。作業を終えてから、agent の外の端末で `tmux kill-server` を実行します。すぐに閉じたい agent は、その端末で `/exit` を入力して閉じます。

@@ -145,6 +145,7 @@ cockpit の動きが出ないときは、ブラウザーを動かしている OS
 | `Windows Cua Driver did not answer. Check that its daemon is running.` または `Windows の名前付きパイプを開けません。daemon と所有者・昇格状態を確認してください。` | Windows に対話ログオンして daemon を起動します。WSL から呼ぶ側と Windows アカウント・昇格状態を合わせ、`\\.\pipe\cua-driver` と WSL interop を確認します。[Windows＋WSL の準備](computer-use.md#driver-setup) |
 | dashboard の起動直後や NEW AGENT を開いた直後で、Computer use の確認中 | 確認が通ると数秒で選べるようになります。薄いままなら NEW AGENT を開き直し、下部に出る理由を確認します。 |
 | `Install the Windows Cua Driver version supported by ORRERY.` または `Cua Driver の版が承認済みの版と一致しません。` | ORRERY が対応する版を確認し、その版の実行ファイルを指定します。[Cua Driver の準備](computer-use.md#driver-setup) |
+| `Computer use is unavailable in this launch mode.`（ボタンにポインターを置くと表示） | WSL ではない Linux などでは、NEW AGENT の Computer use は使えません。Off のまま起動できます。[対応環境](computer-use.md#new-agent) |
 | `Configure the ORRERY HTTP operator for Computer use.` | dashboard の operator capability を設定します。[operator の準備](computer-use.md#driver-setup) |
 
 Windows の daemon の利用状況送信と自動更新確認を止める設定は、Cua Driver のユーザー設定に保存できます。[Cua Driver の通信設定](computer-use.md#driver-privacy)

@@ -1794,6 +1794,16 @@ with open(sys.argv[1], 'w', buffering=1) as out:
 @pytest.mark.parametrize('styled,column,empty', [
     # Claude suggests a next prompt after a turn: dim text at the caret.
     ('\x1b[39m❯\xa0\x1b[2mrun the focused tests again\x1b[0m', 2, True),
+    # tmux 3.2a repeats the default colors after the reset.
+    ('\x1b[39m❯\xa0\x1b[2mrun the focused tests again\x1b[0m\x1b[39m\x1b[49m', 2, True),
+    ('\x1b[39m❯\xa0run\x1b[2m the focused tests again\x1b[0m\x1b[39m\x1b[49m', 2, False),
+    ('\x1b[39m❯\xa0\x1b[7mr\x1b[0;2m\x1b[39m\x1b[49mun the focused tests\x1b[0m\x1b[39m\x1b[49m', 2, True),
+    # Light themes draw the suggestion gray, light-ansi bright black.
+    ('\x1b[39m❯\xa0\x1b[38;5;240mrun the focused tests again\x1b[39m', 2, True),
+    ('\x1b[39m❯\xa0\x1b[90mrun the focused tests again\x1b[39m', 2, True),
+    ('\x1b[39m❯\xa0\x1b[38;5;240mrun the focused tests again\x1b[39m', 29, False),
+    ('\x1b[39m❯\xa0run\x1b[38;5;240m the focused tests again\x1b[39m', 2, False),
+    ('\x1b[39m❯\xa0\x1b[38;5;63m/exit\x1b[39m', 2, False),
     # A typed draft is never dim, wherever the caret is.
     ('\x1b[39m❯\xa0run the focused tests again', 2, False),
     ('\x1b[39m❯\xa0run the focused tests again', 29, False),
@@ -1825,6 +1835,8 @@ def test_claude_native_placeholder_and_same_text_draft(version):
 @pytest.mark.parametrize('suffix,column,draft', [
     ('  \x1b[38;5;246m<テーマ名> [プロジェクト]\x1b[39m', 7, '/log'),
     ('  \x1b[2m[optional arguments]\x1b[22m', 7, '/log'),
+    ('  \x1b[38;5;240m[model]\x1b[39m', 7, '/log'),
+    ('  \x1b[90m[model]\x1b[39m', 7, '/log'),
     ('  \x1b[38;5;246m<テーマ名> [プロジェクト]\x1b[39m', 22, '/log  <テーマ名> [プロジェクト]'),
     ('  <テーマ名> [プロジェクト]', 7, '/log  <テーマ名> [プロジェクト]'),
     ('  \x1b[38;5;2mcolored input\x1b[39m', 7, '/log  colored input'),

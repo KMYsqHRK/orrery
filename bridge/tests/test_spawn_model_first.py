@@ -414,6 +414,27 @@ def test_wsl_computer_use_is_opt_in_and_uses_managed_screen(tour_browser, browse
         'reason': 'Start Windows Cua Driver.', 'disabled': 'true', 'visible': True, 'checked': 'false'}
 
 
+@pytest.mark.parametrize('provider,program', [('claude', 'claude-code'), ('codex', 'codex')])
+def test_catalog_without_computer_use_starts_off_and_stays_off(tour_browser, provider, program):
+    """Native Linux: the launcher rejects cua-driver, so the form must not ask for it."""
+    _, evaluate = tour_browser
+    result = evaluate('''(()=>{
+      openSpawnModal();
+      spawnCatalog={computer_use:false,computer_use_reason:'Computer use is unavailable in this launch mode.',
+        supports_browser_off:true,browser_modes:{'claude-code':['off','personal'],codex:['off']},
+        providers:[{id:PROVIDER,program:PROGRAM,models:[{id:'fixture',default:true}]}]};
+      selFamily=null;selProvider=null;selModel=null;selHarness=null;renderProviderTabs();
+      updateSpawnAvailability();
+      const initial=spawnToolOptions().tools;
+      spawnComputerUse.click();
+      return {initial,clicked:spawnToolOptions().tools,disabled:spawnComputerUse.getAttribute('aria-disabled'),
+        checked:spawnComputerUse.getAttribute('aria-checked'),reason:spawnComputerUse.title,notice:spawnStatus.textContent};
+    })()'''.replace('PROVIDER', json.dumps(provider)).replace('PROGRAM', json.dumps(program)))
+    tools = {'browser_mode': 'personal' if provider == 'claude' else 'off'}
+    assert result == {'initial': tools, 'clicked': tools, 'disabled': 'true', 'checked': 'false',
+        'reason': 'Computer use is unavailable in this launch mode.', 'notice': ''}
+
+
 def test_wsl_gemini_projects_view_control_and_my_chrome(tour_browser):
     _, evaluate = tour_browser
     value = evaluate('''(()=>{
@@ -1321,3 +1342,52 @@ def test_peer_local_effort_is_optional_after_redraw(tour_browser):
         await submitRemoteSpawn();return posts;
       }finally{window.fetch=original;}
     })()""") == [None, 'high', None]
+
+
+def test_directory_sheet_offers_shortcuts_and_a_way_up_from_an_empty_folder(tour_browser):
+    _,evaluate=tour_browser
+    result=evaluate('''(async()=>{
+      const original=window.fetch,agents=liveRosterAgents,catalog=spawnCatalog;
+      const tree={'/home/me/work':[],'/home/me':['/home/me/work','/home/me/code'],'/home/me/code/app':[]};
+      window.fetch=async url=>{
+        const path=new URL(url,location.origin).searchParams.get('path');
+        if(!tree[path])return {ok:false,json:async()=>({error:'missing'})};
+        return {ok:true,json:async()=>({path,home:'/home/me',parent:path.slice(0,path.lastIndexOf('/')),
+          dirs:tree[path].map(item=>({path:item,name:item.split('/').at(-1)}))})};
+      };
+      const waitFor=async condition=>{
+        for(let i=0;i<100&&!condition();i++)await new Promise(resolve=>setTimeout(resolve,20));
+      };
+      const rows=()=>Array.from(spawnDirResults.children,row=>row.querySelector('span').textContent);
+      const shortcuts=()=>Array.from(spawnDirShortcuts.children,button=>button.title);
+      try{
+        localStorage.removeItem(SPAWN_DIR_RECENT_KEY);
+        liveRosterAgents=[{name:'A',cwd:'/home/me/code/app'},{name:'B',cwd:'/home/me/code/app/'},
+          {name:'C',cwd:'/home/me/gone'},{name:'D',cwd:null}];
+        spawnCatalog={dirs:[{path:'/home/me/work'},{path:'~'}]};
+        spawnDirPath='/home/me/work';spawnDirHome='/home/me';
+        spawnOverlay.classList.add('on');openSpawnDirPicker();
+        await waitFor(()=>rows().length);
+        const empty={rows:rows(),status:spawnDirSearchStatus.textContent,shortcuts:shortcuts(),
+          visible:spawnDirShortcuts.getBoundingClientRect().height>0,
+          fits:spawnDirShortcuts.scrollWidth<=spawnDirShortcuts.clientWidth};
+        spawnDirResults.children[0].click();await waitFor(()=>rows().length===3);
+        const home={rows:rows(),status:spawnDirSearchStatus.textContent,
+          active:spawnDirResults.querySelector('[aria-selected="true"]').textContent};
+        spawnDirShortcuts.querySelector('[title="/home/me/gone"]').click();
+        await waitFor(()=>spawnDirSearchStatus.textContent.startsWith('Folder unavailable'));
+        const gone={path:spawnDirPath,status:spawnDirSearchStatus.textContent};
+        spawnDirShortcuts.querySelector('[title="/home/me/code/app"]').click();
+        await waitFor(()=>spawnOpenSheet!==spawnDirSheet);
+        const picked=spawnPayloadFromForm().dir;
+        liveRosterAgents=[];openSpawnDirPicker();
+        return {empty,home,gone,picked,remembered:shortcuts()};
+      }finally{window.fetch=original;liveRosterAgents=agents;spawnCatalog=catalog;localStorage.removeItem(SPAWN_DIR_RECENT_KEY);}
+    })()''')
+    assert result['empty']['rows']==['..'] and result['empty']['status']=='No subfolders here.'
+    assert result['empty']['visible'] and result['empty']['fits']
+    assert result['empty']['shortcuts']==['/home/me/code/app','/home/me/gone','/home/me/work','/home/me']
+    assert result['home']==dict(rows=['..','work','code'],status='',active='work')
+    assert result['gone']==dict(path='/home/me/work',status='Folder unavailable. Choose another folder.')
+    assert result['picked']=='/home/me/code/app'
+    assert result['remembered']==['/home/me/code/app','/home/me/work','/home/me']
